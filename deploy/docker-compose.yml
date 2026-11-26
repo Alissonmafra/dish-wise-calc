@@ -1,0 +1,206 @@
+# Precificação (dish-wise-calc) — Supabase self-hosted na VPS
+#
+# Mesmo padrão do conexoes-wa / lead-flow-crm nesta VPS: self-host clássico da
+# Supabase com chaves JWT HS256, rede própria `dwc_net` para o banco e os serviços
+# internos; só o Kong (gateway) e o `web` entram na rede do Traefik.
+# O app só usa Auth + PostgREST (tabelas profiles e app_state); sem realtime,
+# functions, storage, studio.
+
+name: dish-wise-calc
+
+services:
+  kong:
+    container_name: dwc_kong
+    image: kong:2.8.1
+    restart: unless-stopped
+    entrypoint: bash -c 'eval "echo \"$$(cat ~/temp.yml)\"" > ~/kong.yml && /docker-entrypoint.sh kong docker-start'
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /home/kong/kong.yml
+      KONG_DNS_ORDER: LAST,A,CNAME
+      KONG_PLUGINS: request-transformer,cors,key-auth,acl
+      KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 160k
+      KONG_NGINX_PROXY_PROXY_BUFFERS: 64 160k
+      SUPABASE_ANON_KEY: ${ANON_KEY}
+      SUPABASE_SERVICE_KEY: ${SERVICE_ROLE_KEY}
+    volumes:
+      - ./volumes/api/kong.yml:/home/kong/temp.yml:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+      rest:
+        condition: service_started
+    mem_limit: 384m
+    networks: [dwc_net, network_swarm_public]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "network_swarm_public"
+      traefik.http.routers.dwc-kong.rule: "Host(`${APP_DOMAIN}`) && (PathPrefix(`/auth/v1`) || PathPrefix(`/rest/v1`))"
+      traefik.http.routers.dwc-kong.entrypoints: "websecure"
+      traefik.http.routers.dwc-kong.tls.certresolver: "letsencryptresolver"
+      traefik.http.routers.dwc-kong.priority: "10"
+      traefik.http.services.dwc-kong.loadbalancer.server.port: "8000"
+
+  auth:
+    container_name: dwc_auth
+    image: supabase/gotrue:v2.158.1
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9999/health"]
+      timeout: 5s
+      interval: 5s
+      retries: 3
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: https://${APP_DOMAIN}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: https://${APP_DOMAIN}
+      GOTRUE_URI_ALLOW_LIST: https://${APP_DOMAIN}/**
+      # Cadastro aberto: o cliente se cadastra e fica inativo até o admin aprovar
+      # (profiles.ativo). Sem confirmação por e-mail — o admin cria clientes que
+      # entram na hora.
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_SMTP_ADMIN_EMAIL: naoresponda@mafraads.com.br
+      GOTRUE_SMTP_HOST: smtp.resend.com
+      GOTRUE_SMTP_PORT: 465
+      GOTRUE_SMTP_USER: resend
+      GOTRUE_SMTP_PASS: ${RESEND_API_KEY:-}
+      GOTRUE_SMTP_SENDER_NAME: Mafra Ads
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+    mem_limit: 256m
+    networks: [dwc_net]
+
+  rest:
+    container_name: dwc_rest
+    image: postgrest/postgrest:v12.2.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+      PGRST_APP_SETTINGS_JWT_SECRET: ${JWT_SECRET}
+      PGRST_APP_SETTINGS_JWT_EXP: 3600
+    command: "postgrest"
+    mem_limit: 256m
+    networks: [dwc_net]
+
+  db:
+    container_name: dwc_db
+    image: supabase/postgres:15.1.1.78
+    restart: unless-stopped
+    healthcheck:
+      test: pg_isready -U postgres -h localhost
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - log_min_messages=fatal
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: 5432
+      POSTGRES_PORT: 5432
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXP: 3600
+    volumes:
+      - ./volumes/db/realtime.sql:/docker-entrypoint-initdb.d/migrations/99-realtime.sql:Z
+      - ./volumes/db/webhooks.sql:/docker-entrypoint-initdb.d/init-scripts/98-webhooks.sql:Z
+      - ./volumes/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:Z
+      - ./volumes/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:Z
+      - ./volumes/db/_supabase.sql:/docker-entrypoint-initdb.d/migrations/97-_supabase.sql:Z
+      - ./volumes/db/logs.sql:/docker-entrypoint-initdb.d/migrations/99-logs.sql:Z
+      - ./volumes/db/pooler.sql:/docker-entrypoint-initdb.d/migrations/99-pooler.sql:Z
+      - dwc_db_data:/var/lib/postgresql/data
+      - dwc_db_config:/etc/postgresql-custom
+    mem_limit: 768m
+    networks: [dwc_net]
+
+  # Avisos de vencimento das contas a pagar por WhatsApp (Evolution API da VPS)
+  # + rota /api/alertas/teste para o botão "Enviar teste" da tela.
+  notifier:
+    container_name: dwc_notifier
+    build:
+      context: ./web/deploy/notifier
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://supabase_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      JWT_SECRET: ${JWT_SECRET}
+      EVOLUTION_URL: http://evolution:8080
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE}
+      EVOLUTION_APIKEY: ${EVOLUTION_APIKEY}
+      HORA_ENVIO: ${HORA_ENVIO:-8}
+      TZ: America/Sao_Paulo
+    mem_limit: 128m
+    networks: [dwc_net, network_swarm_public]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "network_swarm_public"
+      traefik.http.routers.dwc-notifier.rule: "Host(`${APP_DOMAIN}`) && (PathPrefix(`/api/alertas`) || PathPrefix(`/api/equipe`))"
+      traefik.http.routers.dwc-notifier.entrypoints: "websecure"
+      traefik.http.routers.dwc-notifier.tls.certresolver: "letsencryptresolver"
+      traefik.http.routers.dwc-notifier.priority: "20"
+      traefik.http.services.dwc-notifier.loadbalancer.server.port: "3000"
+
+  web:
+    container_name: dwc_web
+    build:
+      context: ./web
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_SUPABASE_URL: https://${APP_DOMAIN}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY}
+        VITE_SUPABASE_PROJECT_ID: dish-wise-calc
+    restart: unless-stopped
+    depends_on:
+      - kong
+    mem_limit: 64m
+    networks: [network_swarm_public]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "network_swarm_public"
+      traefik.http.routers.dwc-web.rule: "Host(`${APP_DOMAIN}`)"
+      traefik.http.routers.dwc-web.entrypoints: "websecure"
+      traefik.http.routers.dwc-web.tls.certresolver: "letsencryptresolver"
+      traefik.http.routers.dwc-web.priority: "1"
+      traefik.http.services.dwc-web.loadbalancer.server.port: "80"
+
+networks:
+  dwc_net:
+    name: dwc_net
+  network_swarm_public:
+    external: true
+
+volumes:
+  dwc_db_data:
+  dwc_db_config:

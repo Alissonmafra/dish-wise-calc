@@ -16,26 +16,190 @@ export type Database = {
     Tables: {
       app_state: {
         Row: {
+          base_updated_at: string | null
           state: Json
           updated_at: string
           user_id: string
         }
         Insert: {
+          base_updated_at?: string | null
           state?: Json
           updated_at?: string
           user_id: string
         }
         Update: {
+          base_updated_at?: string | null
           state?: Json
           updated_at?: string
           user_id?: string
         }
         Relationships: []
       }
+      contas_pagar: {
+        Row: {
+          categoria: string
+          codigo_barras: string
+          criado_em: string
+          descricao: string
+          forma_pagamento: string
+          fornecedor: string
+          id: string
+          observacao: string
+          pago_em: string | null
+          user_id: string
+          valor: number
+          vencimento: string
+        }
+        Insert: {
+          categoria?: string
+          codigo_barras?: string
+          criado_em?: string
+          descricao?: string
+          forma_pagamento?: string
+          fornecedor: string
+          id?: string
+          observacao?: string
+          pago_em?: string | null
+          user_id?: string
+          valor: number
+          vencimento: string
+        }
+        Update: {
+          categoria?: string
+          codigo_barras?: string
+          criado_em?: string
+          descricao?: string
+          forma_pagamento?: string
+          fornecedor?: string
+          id?: string
+          observacao?: string
+          pago_em?: string | null
+          user_id?: string
+          valor?: number
+          vencimento?: string
+        }
+        Relationships: []
+      }
+      contas_pagar_alerta_config: {
+        Row: {
+          ativo: boolean
+          atualizado_em: string
+          avisar_no_dia: boolean
+          avisar_vencidas: boolean
+          dias_antes: number
+          telefone: string
+          user_id: string
+        }
+        Insert: {
+          ativo?: boolean
+          atualizado_em?: string
+          avisar_no_dia?: boolean
+          avisar_vencidas?: boolean
+          dias_antes?: number
+          telefone?: string
+          user_id?: string
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_em?: string
+          avisar_no_dia?: boolean
+          avisar_vencidas?: boolean
+          dias_antes?: number
+          telefone?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      contas_pagar_envios: {
+        Row: {
+          criado_em: string
+          erro: string | null
+          id: number
+          mensagem: string
+          ok: boolean
+          remetente: string | null
+          telefone: string
+          teste: boolean
+          user_id: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      lancamentos: {
+        Row: {
+          categoria: string
+          chave_externa: string | null
+          criado_em: string
+          data: string
+          descricao: string
+          id: string
+          observacao: string
+          origem: string
+          tipo: string
+          user_id: string
+          valor: number
+        }
+        Insert: {
+          categoria: string
+          chave_externa?: string | null
+          criado_em?: string
+          data: string
+          descricao?: string
+          id?: string
+          observacao?: string
+          origem?: string
+          tipo: string
+          user_id?: string
+          valor: number
+        }
+        Update: {
+          categoria?: string
+          chave_externa?: string | null
+          criado_em?: string
+          data?: string
+          descricao?: string
+          id?: string
+          observacao?: string
+          origem?: string
+          tipo?: string
+          user_id?: string
+          valor?: number
+        }
+        Relationships: []
+      }
+      cardapioweb_integracao: {
+        Row: {
+          ativo: boolean
+          saidas_desde: string | null
+          sincronizar_desde: string
+          ultima_sync: string | null
+          ultima_tentativa: string | null
+          ultimo_erro: string | null
+          user_id: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      saipos_integracao: {
+        Row: {
+          ativo: boolean
+          sincronizar_desde: string
+          ultima_sync: string | null
+          ultima_tentativa: string | null
+          ultimo_erro: string | null
+          user_id: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       profiles: {
         Row: {
           ativo: boolean
           criado_em: string
+          dono: boolean
           id: string
           nome_restaurante: string
           role: string

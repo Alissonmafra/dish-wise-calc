@@ -31,7 +31,7 @@ function createTempClient() {
 }
 
 export default function AdminPanel() {
-  const { user, setViewingAs } = useAuth();
+  const { user, profile, setViewingAs } = useAuth();
   const navigate = useNavigate();
 
   const [clientes, setClientes]   = useState<Profile[]>([]);
@@ -144,13 +144,13 @@ export default function AdminPanel() {
     loadClientes();
   }
 
-  function acessarComoCliente(clienteId: string) {
-    setViewingAs(clienteId);
+  function acessarComoCliente(c: Profile) {
+    setViewingAs({ id: c.id, nome: c.nome_restaurante });
     navigate('/');
   }
 
   async function confirmarCopiaDados() {
-    if (!copyTarget || !user?.id) return;
+    if (!copyTarget || !user?.id || !profile?.dono) return;
     setCopying(true);
     try {
       const { data: adminState, error: e1 } = await supabase
@@ -159,12 +159,13 @@ export default function AdminPanel() {
         .eq('user_id', user.id)
         .maybeSingle();
       if (e1) throw e1;
-      if (!adminState?.state) throw new Error('Não há dados na conta Admin para copiar');
+      if (!adminState?.state || !Object.keys(adminState.state).length) throw new Error('Não há dados na conta Admin para copiar');
 
       const { error: e2 } = await supabase
         .from('app_state')
         .upsert(
-          { user_id: copyTarget.id, state: adminState.state, updated_at: new Date().toISOString() },
+          // 'infinity' libera a substituição completa (ver migração app_state_conflito)
+          { user_id: copyTarget.id, state: adminState.state, base_updated_at: 'infinity' },
           { onConflict: 'user_id' }
         );
       if (e2) throw e2;
@@ -412,12 +413,15 @@ export default function AdminPanel() {
                         <Button size="sm" variant="ghost" title="Editar nome" onClick={() => startEdit(cliente)}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
-                        <Button size="sm" variant="ghost" title="Visualizar como este cliente" onClick={() => acessarComoCliente(cliente.id)}>
+                        <Button size="sm" variant="ghost" title="Entrar na conta deste cliente" onClick={() => acessarComoCliente(cliente)}>
                           <Eye className="h-4 w-4" />
                         </Button>
-                        <Button size="sm" variant="ghost" title="Copiar meus dados (Admin) para este cliente" onClick={() => setCopyTarget(cliente)}>
-                          <CopyPlus className="h-4 w-4 text-blue-600" />
-                        </Button>
+                        {/* Só o dono tem conta modelo; a de um funcionário é vazia e apagaria os dados do cliente */}
+                        {profile?.dono && (
+                          <Button size="sm" variant="ghost" title="Copiar meus dados (Admin) para este cliente" onClick={() => setCopyTarget(cliente)}>
+                            <CopyPlus className="h-4 w-4 text-blue-600" />
+                          </Button>
+                        )}
                         <Button size="sm" variant="ghost" title={cliente.ativo ? 'Desativar' : 'Ativar'} onClick={() => toggleAtivo(cliente)}>
                           {cliente.ativo
                             ? <ToggleRight className="h-4 w-4 text-green-600" />

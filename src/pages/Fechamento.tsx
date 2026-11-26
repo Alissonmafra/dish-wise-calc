@@ -173,7 +173,7 @@ export default function Fechamento() {
         <Button onClick={() => setShowModal(true)}><Plus className="h-4 w-4 mr-1" />Novo Dia</Button>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-6">
         {/* Tabela diária */}
         <Card>
           <div className="relative w-full overflow-auto">

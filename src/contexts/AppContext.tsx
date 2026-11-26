@@ -4,6 +4,11 @@ import { calcularCustosInvisiveis } from '@/lib/custosInvisiveisCalc';
 import { calcularImpostoSimples } from '@/lib/simplesNacionalCalc';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { mergeState } from '@/lib/mergeState';
+import { estadoInicial as calcMarketplaceInicial, type CalcMarketplaceState } from '@/lib/marketplace';
+import { toast } from 'sonner';
+
+const sameState = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const STORAGE_KEY = 'precificacao-saas';
 
@@ -233,6 +238,7 @@ const initialState: AppState = recompute({
   vendas: [],
   ofertas: [],
   quadrantesOfertas: { maisVendidos: [], menosVendidos: [], maisLucrativos: [], menosLucrativos: [] },
+  calculadoraMarketplace: calcMarketplaceInicial(),
 });
 
 type Action =
@@ -260,6 +266,7 @@ type Action =
   | { type: 'UPDATE_OFERTA'; payload: Oferta }
   | { type: 'REMOVE_OFERTA'; payload: string }
   | { type: 'SET_QUADRANTES_OFERTAS'; payload: QuadrantesOfertas }
+  | { type: 'SET_CALC_MARKETPLACE'; payload: CalcMarketplaceState }
   | { type: 'LOAD_STATE'; payload: AppState };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -288,6 +295,7 @@ function reducer(state: AppState, action: Action): AppState {
     case 'UPDATE_OFERTA': return { ...state, ofertas: state.ofertas.map(o => o.id === action.payload.id ? action.payload : o) };
     case 'REMOVE_OFERTA': return { ...state, ofertas: state.ofertas.filter(o => o.id !== action.payload) };
     case 'SET_QUADRANTES_OFERTAS': return { ...state, quadrantesOfertas: action.payload };
+    case 'SET_CALC_MARKETPLACE': return { ...state, calculadoraMarketplace: action.payload };
     case 'LOAD_STATE': return recompute(action.payload);
     default: return state;
   }
@@ -327,6 +335,11 @@ function mergeLoaded(raw: any): AppState {
     quadrantesOfertas: raw.quadrantesOfertas
       ? { ...initialState.quadrantesOfertas, ...raw.quadrantesOfertas }
       : initialState.quadrantesOfertas,
+    calculadoraMarketplace: raw.calculadoraMarketplace && typeof raw.calculadoraMarketplace === 'object'
+      ? { ...calcMarketplaceInicial(), ...raw.calculadoraMarketplace,
+          produto: { ...calcMarketplaceInicial().produto, ...(raw.calculadoraMarketplace.produto || {}) },
+          modalidade: { ...calcMarketplaceInicial().modalidade, ...(raw.calculadoraMarketplace.modalidade || {}) } }
+      : calcMarketplaceInicial(),
   });
 }
 
@@ -344,28 +357,48 @@ const AppContext = createContext<AppContextType | null>(null);
 try { localStorage.removeItem(STORAGE_KEY); } catch {}
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const { user, viewingAsUserId } = useAuth();
+  const { contaId: effectiveUserId } = useAuth();
   const [state, reducerDispatch] = useReducer(reducer, initialState);
   const [readyFor, setReadyFor] = React.useState<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  // Última versão que esta aba sabe estar no servidor (e o updated_at dela). Toda gravação
+  // informa esse updated_at; se outra pessoa gravou antes, o banco recusa (ver migração
+  // app_state_conflito) e as alterações dos dois lados são juntadas com mergeState.
+  const baseRef = useRef<AppState | null>(null);
+  const remoteAtRef = useRef<string | null>(null);
   const dispatch = React.useCallback((action: Action) => {
     const next = reducer(stateRef.current, action);
     stateRef.current = next;
-    const target = viewingAsUserId || user?.id;
+    const target = effectiveUserId;
     if (target && loadedRef.current === target) {
-      try { localStorage.setItem(`pending-state:v1:${target}`, JSON.stringify({ savedAt: Date.now(), state: next })); } catch {}
+      try { localStorage.setItem(`pending-state:v1:${target}`, JSON.stringify({ savedAt: Date.now(), baseAt: remoteAtRef.current, state: next })); } catch {}
     }
     reducerDispatch(action);
-  }, [user?.id, viewingAsUserId]);
+  }, [effectiveUserId]);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadedRef = useRef<string | null>(null);
   const requestRef = useRef(0);
   const hydratedUserRef = useRef<string | null>(null);
 
-  const effectiveUserId = viewingAsUserId || user?.id || null;
   const currentTargetRef = useRef(effectiveUserId);
   currentTargetRef.current = effectiveUserId;
+
+  const restore = (raw: unknown): AppState =>
+    raw && Object.keys(raw as object).length > 0 ? mergeLoaded(raw) : initialState;
+
+  /** Traz a versão do servidor, mantendo as alterações desta aba que ainda não foram gravadas. */
+  const syncFromRemote = async (target: string, remote: { state: unknown; updated_at: string }) => {
+    if (currentTargetRef.current !== target || loadedRef.current !== target) return;
+    const remoteState = restore(remote.state);
+    const local = stateRef.current;
+    const base = baseRef.current;
+    const merged = base && !sameState(local, base) ? recompute(mergeState(base, local, remoteState)) : remoteState;
+    baseRef.current = remoteState;
+    remoteAtRef.current = remote.updated_at;
+    stateRef.current = merged;
+    reducerDispatch({ type: 'LOAD_STATE', payload: merged });
+  };
 
   // Reset to initial state and reload whenever the active user changes
   useEffect(() => {
@@ -373,6 +406,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!effectiveUserId) {
       loadedRef.current = null;
       hydratedUserRef.current = null;
+      baseRef.current = null;
+      remoteAtRef.current = null;
       setReadyFor(null);
       stateRef.current = initialState;
       reducerDispatch({ type: 'LOAD_STATE', payload: initialState });
@@ -395,23 +430,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .maybeSingle();
 
       if (requestRef.current !== requestId || error) return; // Never overwrite remote data after a failed load.
-      let pending: { savedAt: number; state: AppState } | null = null;
+      let pending: { savedAt: number; baseAt?: string | null; state: AppState } | null = null;
       try { pending = JSON.parse(localStorage.getItem(`pending-state:v1:${effectiveUserId}`) || 'null'); } catch {}
-      const remoteTime = data?.updated_at ? new Date(data.updated_at).getTime() : 0;
-      const loaded = pending?.state && pending.savedAt > remoteTime ? pending.state : data?.state;
+      const remoteAt = data?.updated_at ?? null;
+      const remoteState = restore(data?.state);
+      // Alteração não gravada (ex.: fechou a aba no meio do salvamento) só volta se ninguém
+      // gravou depois dela; feita sobre uma versão velha, apagaria o que veio depois.
+      const usePending = !!pending?.state && pending.baseAt !== undefined && pending.baseAt === remoteAt;
       loadedRef.current = effectiveUserId;
       hydratedUserRef.current = effectiveUserId;
-      const restored = loaded && Object.keys(loaded as object).length > 0 ? mergeLoaded(loaded) : initialState;
+      baseRef.current = remoteState;
+      remoteAtRef.current = remoteAt;
+      const restored = usePending ? mergeLoaded(pending!.state) : remoteState;
       stateRef.current = restored;
       reducerDispatch({ type: 'LOAD_STATE', payload: restored });
       setReadyFor(effectiveUserId);
-      if (pending && pending.savedAt <= remoteTime) {
+      if (pending && !usePending) {
         try { localStorage.removeItem(`pending-state:v1:${effectiveUserId}`); } catch {}
       }
     }
     loadFromSupabase();
     return () => { requestRef.current++; };
-  }, [effectiveUserId, viewingAsUserId]);
+  }, [effectiveUserId]);
+
+  // Ao voltar para a aba (e a cada minuto com ela visível), busca alterações feitas em
+  // outro acesso — sem isto a aba mostraria dados velhos até alguém recarregar a página.
+  useEffect(() => {
+    let busy = false;
+    const check = async () => {
+      const target = currentTargetRef.current;
+      if (busy || document.visibilityState !== 'visible' || !target || loadedRef.current !== target) return;
+      busy = true;
+      try {
+        const { data } = await supabase.from('app_state').select('updated_at').eq('user_id', target).maybeSingle();
+        if (!data || data.updated_at === remoteAtRef.current) return;
+        const { data: full } = await supabase.from('app_state').select('state, updated_at').eq('user_id', target).maybeSingle();
+        if (full) await syncFromRemote(target, full);
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
 
   // Debounced save — always to the account being viewed (admin editing a client saves to that client),
   // only after that account's state finished loading.
@@ -424,16 +491,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let done = false;
     const save = async () => {
       done = true;
-      const { error } = await supabase
-        .from('app_state')
-        .upsert({ user_id: target, state: snapshot as any, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-      if (!error) {
-        try {
-          const key = `pending-state:v1:${target}`;
-          const pending = JSON.parse(localStorage.getItem(key) || 'null');
-          if (pending && JSON.stringify(pending.state) === JSON.stringify(snapshot)) localStorage.removeItem(key);
-        } catch {}
+      if (baseRef.current && sameState(snapshot, baseRef.current)) return;
+      const baseAt = remoteAtRef.current;
+      const { data, error } = baseAt
+        ? await supabase.from('app_state')
+            .update({ state: snapshot as any, base_updated_at: baseAt })
+            .eq('user_id', target).select('updated_at').maybeSingle()
+        : await supabase.from('app_state')
+            .upsert({ user_id: target, state: snapshot as any }, { onConflict: 'user_id' })
+            .select('updated_at').maybeSingle();
+      if (error) {
+        if (!error.message?.includes('app_state_conflict')) return;
+        // Outra pessoa gravou antes: junta as alterações e grava de novo (o efeito dispara).
+        const { data: remote } = await supabase.from('app_state').select('state, updated_at').eq('user_id', target).maybeSingle();
+        if (remote) {
+          await syncFromRemote(target, remote);
+          toast.info('Esta conta foi alterada em outro acesso. As alterações foram juntadas.');
+        }
+        return;
       }
+      if (!data || currentTargetRef.current !== target) return;
+      baseRef.current = snapshot;
+      remoteAtRef.current = data.updated_at;
+      try {
+        const key = `pending-state:v1:${target}`;
+        const pending = JSON.parse(localStorage.getItem(key) || 'null');
+        if (pending && sameState(pending.state, snapshot)) localStorage.removeItem(key);
+      } catch {}
     };
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(save, 1500);

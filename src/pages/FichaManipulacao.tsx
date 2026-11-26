@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { formatBRL } from '@/lib/formatters';
 import type { ReceitaManipulacao, ReceitaIngrediente, UnidadeMedida } from '@/types';
 import ExportExcelButton from '@/components/ExportExcelButton';
+import QuantidadeInput from '@/components/QuantidadeInput';
 import type { ExportSheet } from '@/lib/exportExcel';
 
 const UNIT_LABELS: Record<string, string> = { g: 'gr', ml: 'ml', un: 'und' };
@@ -66,6 +67,10 @@ export default function FichaManipulacao() {
     setIngredientes(prev => prev.filter(i => i.id !== id));
   };
 
+  const updateQuantidade = (id: string, quantidade: number) => {
+    setIngredientes(prev => prev.map(i => i.id === id ? { ...i, quantidade } : i));
+  };
+
   const calcLineCost = (ing: ReceitaIngrediente) => {
     const insumo = insumos.find(i => i.id === ing.insumoId);
     return insumo ? insumo.custoPorUnidade * ing.quantidade : 0;
@@ -78,6 +83,7 @@ export default function FichaManipulacao() {
     if (!qtdProduzida || parseFloat(qtdProduzida) <= 0) { toast.error('Informe a quantidade produzida.'); return; }
     if (!medida) { toast.error('Selecione a medida.'); return; }
     if (ingredientes.length === 0) { toast.error('Adicione pelo menos 1 insumo.'); return; }
+    if (ingredientes.some(i => i.quantidade <= 0)) { toast.error('Informe a quantidade de todos os insumos.'); return; }
 
     const newReceita: ReceitaManipulacao = {
       id: editingId || crypto.randomUUID(),
@@ -327,7 +333,9 @@ export default function FichaManipulacao() {
                       <TableCell>{idx + 1}</TableCell>
                       <TableCell>{insumo?.nome || '—'}</TableCell>
                       <TableCell>{insumo ? UNIT_LABELS[insumo.unidade] || insumo.unidade : '—'}</TableCell>
-                      <TableCell className="text-right">{ing.quantidade}</TableCell>
+                      <TableCell className="text-right">
+                        <QuantidadeInput value={ing.quantidade} onChange={q => updateQuantidade(ing.id, q)} />
+                      </TableCell>
                       <TableCell className="text-right">{formatBRL(calcLineCost(ing))}</TableCell>
                       <TableCell>
                         <Button variant="ghost" size="icon" onClick={() => removeIngrediente(ing.id)}>

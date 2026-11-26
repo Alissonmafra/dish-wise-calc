@@ -1,3 +1,4 @@
+import type { CalcMarketplaceState } from '@/lib/marketplace';
 export type UnidadeMedida = 'g' | 'kg' | 'L' | 'ml' | 'un';
 
 export interface DespesaFixa {
@@ -75,6 +76,14 @@ export interface Combo {
   id: string;
   nome: string;
   produtos: { produtoId: string; quantidade: number }[];
+  // Parâmetros do cálculo (antes só no rascunho do navegador; ausentes nos combos antigos)
+  lucroEst?: number;
+  taxaIfood?: number;
+  entrega?: number;
+  cupom?: number;
+  // "De … por …": desconto sobre os avulsos e preço escolhido para o combo
+  desconto?: number;
+  precoEscolhido?: number | null;
   // computed
   cmvTotal: number;
 }
@@ -184,6 +193,7 @@ export interface LucroAtualEntrada {
   produtoId: string;
   vendaAtual: number;
   entrega?: number;
+  ifoodPct?: number; // taxa do iFood (%), repassada no preço do iFood: venda ÷ (1 − taxa)
 }
 
 export type CanalVenda = 'balcao' | 'delivery' | 'ifood' | 'fantasma';
@@ -267,4 +277,5 @@ export interface AppState {
   diagnosticoRespostas: DiagnosticoResposta[];
   ofertas: Oferta[];
   quadrantesOfertas: QuadrantesOfertas;
+  calculadoraMarketplace: CalcMarketplaceState;
 }

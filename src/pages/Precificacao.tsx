@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { useDraftState } from '@/hooks/useDraftState';
 import { sortByName } from '@/lib/alphabetical';
+import { OrdemPorNomeBotao, ordenarPorNome, type OrdemNome } from '@/components/OrdemPorNome';
 import { formatBRL, formatPercent } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,11 @@ const emptyLinha = (): LinhaPV => ({
 
 const num = (v: number | ''): number => (v === '' ? 0 : v);
 
+// Só as entradas digitadas (o PV é recalculado), para comparar o rascunho com o salvo
+const assinaturaPrecos = (precos: PrecoProduto[]) => JSON.stringify(
+  precos.map(p => [p.produtoId, p.lucroEstimado || 0, p.ifoodPct || 0, p.entrega || 0, p.cupom || 0, p.lucroFantasmaInput || 0, p.cupomFantasma || 0])
+);
+
 /** Converte PrecoProduto salvo → LinhaPV editável */
 function precoToLinha(pp: PrecoProduto): LinhaPV {
   return {
@@ -65,6 +71,8 @@ export default function Precificacao() {
   });
 
   const [savedFeedback, setSavedFeedback] = useState(false);
+  // Ordem só de exibição: a sequência salva das linhas não muda
+  const [ordem, setOrdem] = useState<OrdemNome>('lancamento');
 
   const addLinha = () => setLinhas(prev => [...prev, emptyLinha()]);
   const removeLinha = (id: string) => setLinhas(prev => prev.filter(l => l.id !== id));
@@ -144,28 +152,34 @@ export default function Precificacao() {
       return;
     }
 
+    // A tela tem todos os preços salvos (o rascunho é refeito quando a lista salva muda),
+    // então ela é a lista inteira — e excluir uma linha exclui o preço.
     const precos = buildPrecos();
-    // IDs de produtos presentes na tela
-    const produtoIdsNaTela = linhas
-      .filter(l => !!l.produtoId)
-      .map(l => l.produtoId);
-    // Manter preços de produtos que NÃO estão na tela (editados em outro momento)
-    const mantidos = state.precosProdutos.filter(
-      pp => !produtoIdsNaTela.includes(pp.produtoId)
-    );
-    const novaLista = [...mantidos, ...precos];
-
-    dispatch({ type: 'SET_PRECOS_PRODUTOS', payload: novaLista });
+    dispatch({ type: 'SET_PRECOS_PRODUTOS', payload: precos });
 
     if (precos.length > 0) {
       setSavedFeedback(true);
       const t = setTimeout(() => setSavedFeedback(false), 2000);
       return () => clearTimeout(t);
     }
-  }, [linhas, buildPrecos]);
+    // Só edições na tela gravam: com buildPrecos nas dependências, uma alteração vinda de
+    // outro acesso dispararia este efeito com o rascunho velho e gravaria por cima dela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linhas]);
+
+  // O rascunho fica no navegador; se a conta foi alterada em outro acesso (ex.: o admin),
+  // a lista salva manda e o rascunho é refeito a partir dela.
+  useEffect(() => {
+    if (assinaturaPrecos(buildPrecos()) === assinaturaPrecos(state.precosProdutos)) return;
+    setLinhas(state.precosProdutos.length > 0 ? state.precosProdutos.map(precoToLinha) : [emptyLinha()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.precosProdutos]);
 
   // Médias
-  const linhasCalc = linhas.map(l => ({ ...l, calc: calcLinha(l) }));
+  const linhasExibidas = ordenarPorNome(
+    linhas, ordem, l => state.produtos.find(p => p.id === l.produtoId)?.nome ?? ''
+  );
+  const linhasCalc = linhasExibidas.map(l => ({ ...l, calc: calcLinha(l) }));
   const lucrosValidos = linhasCalc.filter(l => l.lucroEstimado !== '' && num(l.lucroEstimado) > 0);
   const mediaLucro = lucrosValidos.length > 0
     ? lucrosValidos.reduce((s, l) => s + num(l.lucroEstimado), 0) / lucrosValidos.length
@@ -294,7 +308,9 @@ export default function Precificacao() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-10">Item</TableHead>
-                  <TableHead>Produto</TableHead>
+                  <TableHead>
+                    <OrdemPorNomeBotao label="Produto" ordem={ordem} onChange={setOrdem} />
+                  </TableHead>
                   <TableHead>CMV + Emb. (R$)</TableHead>
                   <TableHead>DNA (%)</TableHead>
                   <TableHead>Lucro Est. (%)</TableHead>
@@ -311,7 +327,7 @@ export default function Precificacao() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {linhas.map((linha, idx) => {
+                {linhasExibidas.map((linha, idx) => {
                   const c = calcLinha(linha);
                   // Produtos já usados em OUTRAS linhas não aparecem nesta lista
                   const outrosProdutoIds = new Set(

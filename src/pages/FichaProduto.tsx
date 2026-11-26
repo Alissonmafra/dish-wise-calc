@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { formatBRL } from '@/lib/formatters';
 import type { ProdutoCardapio, ProdutoIngrediente } from '@/types';
 import ExportExcelButton from '@/components/ExportExcelButton';
+import QuantidadeInput from '@/components/QuantidadeInput';
 import type { ExportSheet } from '@/lib/exportExcel';
 
 const UNIT_LABELS: Record<string, string> = { g: 'gr', ml: 'ml', un: 'und' };
@@ -94,10 +95,15 @@ export default function FichaProduto() {
     setIngredientes(prev => prev.filter(i => i.id !== id));
   };
 
+  const updateQuantidade = (id: string, quantidade: number) => {
+    setIngredientes(prev => prev.map(i => i.id === id ? { ...i, quantidade } : i));
+  };
+
   const handleSave = () => {
     if (!selectedCardapio) { toast.error('Selecione o item do cardápio.'); return; }
     if (!qtdProduzida || parseFloat(qtdProduzida) <= 0) { toast.error('Informe a quantidade produzida.'); return; }
     if (ingredientes.length === 0) { toast.error('Adicione pelo menos 1 item na composição.'); return; }
+    if (ingredientes.some(i => i.quantidade <= 0)) { toast.error('Informe a quantidade de todos os itens da composição.'); return; }
 
     const newProduto: ProdutoCardapio = {
       id: editingId || crypto.randomUUID(),
@@ -328,7 +334,9 @@ export default function FichaProduto() {
                     <TableCell>{idx + 1}</TableCell>
                     <TableCell>{getRefName(ing.tipo, ing.referenciaId)}</TableCell>
                     <TableCell>{getRefUnit(ing.tipo, ing.referenciaId)}</TableCell>
-                    <TableCell className="text-right">{ing.quantidade}</TableCell>
+                    <TableCell className="text-right">
+                      <QuantidadeInput value={ing.quantidade} onChange={q => updateQuantidade(ing.id, q)} />
+                    </TableCell>
                     <TableCell className="text-right">{formatBRL(calcLineCost(ing))}</TableCell>
                     <TableCell>
                       <Button variant="ghost" size="icon" onClick={() => removeIngrediente(ing.id)}>

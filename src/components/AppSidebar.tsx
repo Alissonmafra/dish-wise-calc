@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, DollarSign, Package, BookOpen, Calculator, Layers, Receipt, ClipboardList, ChefHat, TrendingUp, BarChart3, Target, PieChart, Stethoscope, ShoppingCart, Gift,
+  LayoutDashboard, DollarSign, Package, BookOpen, Calculator, Layers, Receipt, ClipboardList, ChefHat, TrendingUp, BarChart3, Target, PieChart, Stethoscope, ShoppingCart, Gift, CalendarClock, ArrowLeftRight, GitCompareArrows, LifeBuoy, Map, Bike,
 } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
@@ -18,6 +18,8 @@ const items = [
   { title: 'Ficha Técnica Produto', url: '/ficha-produto', icon: BookOpen },
   { title: 'Lucro Atual', url: '/lucro-atual', icon: TrendingUp },
   { title: 'Preço de Venda (PV)', url: '/precificacao', icon: Calculator },
+  { title: 'PV × Preço Atual', url: '/comparativo-precos', icon: GitCompareArrows },
+  { title: 'Calculadora Marketplaces', url: '/calculadora-marketplace', icon: Bike },
   { title: 'Combos', url: '/combos', icon: Layers },
   { title: 'Vendas do Dia', url: '/vendas', icon: ShoppingCart },
   { title: 'Página de Ofertas', url: '/ofertas', icon: Gift },
@@ -26,6 +28,23 @@ const items = [
   { title: 'Painel de Metas', url: '/painel-metas', icon: Target },
   { title: 'Mini-DRE Produto', url: '/mini-dre', icon: PieChart },
   { title: 'Diagnóstico', url: '/diagnostico', icon: Stethoscope },
+];
+
+// Gestão financeira do restaurante, separada dos módulos de precificação e vendas.
+const financeiroItems = [
+  { title: 'Contas a Pagar', url: '/contas-pagar', icon: CalendarClock },
+  { title: 'Controle de Vendas', url: '/controle-vendas', icon: ArrowLeftRight },
+];
+
+const ajudaItems = [
+  { title: 'Central de Ajuda', url: '/ajuda', icon: LifeBuoy, end: true },
+  { title: 'Atlas do Sistema', url: '/ajuda/atlas', icon: Map },
+];
+
+const groups: { label: string; items: { title: string; url: string; icon: typeof Map; end?: boolean }[] }[] = [
+  { label: 'Módulos', items },
+  { label: 'Gestão Financeira', items: financeiroItems },
+  { label: 'Ajuda', items: ajudaItems },
 ];
 
 export function AppSidebar() {
@@ -54,28 +73,30 @@ export function AppSidebar() {
         )}
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Módulos</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {items.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild>
-                    <NavLink
-                      to={item.url}
-                      end={item.url === '/'}
-                      className="hover:bg-sidebar-accent"
-                      activeClassName="bg-sidebar-accent text-primary font-medium"
-                    >
-                      <item.icon className="mr-2 h-4 w-4" />
-                      {!collapsed && <span>{item.title}</span>}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {groups.map(group => (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton asChild>
+                      <NavLink
+                        to={item.url}
+                        end={item.end || item.url === '/'}
+                        className="hover:bg-sidebar-accent"
+                        activeClassName="bg-sidebar-accent text-primary font-medium"
+                      >
+                        <item.icon className="mr-2 h-4 w-4" />
+                        {!collapsed && <span>{item.title}</span>}
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
     </Sidebar>
   );

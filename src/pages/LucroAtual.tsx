@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { useDraftState } from '@/hooks/useDraftState';
 import { sortByName } from '@/lib/alphabetical';
+import { OrdemPorNomeBotao, ordenarPorNome, type OrdemNome } from '@/components/OrdemPorNome';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,12 +18,21 @@ interface LinhaLucro {
   produtoId: string;
   vendaAtual: number | '';
   entrega: number;
+  ifoodPct: number;
 }
 
-const emptyLinha = (): LinhaLucro => ({ id: crypto.randomUUID(), produtoId: '', vendaAtual: '', entrega: 0 });
+const emptyLinha = (): LinhaLucro => ({ id: crypto.randomUUID(), produtoId: '', vendaAtual: '', entrega: 0, ifoodPct: 0 });
+
+// O que esta tela grava em state.lucrosAtuais, para comparar o rascunho com o salvo
+const assinaturaLinhas = (linhas: LinhaLucro[]) => JSON.stringify(
+  linhas.filter(l => !!l.produtoId).map(l => [l.produtoId, typeof l.vendaAtual === 'number' ? l.vendaAtual : 0, l.entrega || 0, l.ifoodPct || 0])
+);
+const assinaturaSalvos = (entradas: LucroAtualEntrada[]) => JSON.stringify(
+  entradas.map(e => [e.produtoId, e.vendaAtual || 0, e.entrega || 0, e.ifoodPct || 0])
+);
 
 function entradaToLinha(e: LucroAtualEntrada): LinhaLucro {
-  return { id: crypto.randomUUID(), produtoId: e.produtoId, vendaAtual: e.vendaAtual || '', entrega: e.entrega ?? 0 };
+  return { id: crypto.randomUUID(), produtoId: e.produtoId, vendaAtual: e.vendaAtual || '', entrega: e.entrega ?? 0, ifoodPct: e.ifoodPct ?? 0 };
 }
 
 export default function LucroAtual() {
@@ -39,6 +49,20 @@ export default function LucroAtual() {
     return [emptyLinha()];
   });
 
+  // Ordem só de exibição: a sequência salva das linhas não muda
+  const [ordem, setOrdem] = useState<OrdemNome>('lancamento');
+  const linhasExibidas = ordenarPorNome(
+    linhas, ordem, l => state.produtos.find(p => p.id === l.produtoId)?.nome ?? ''
+  );
+
+  // O rascunho fica no navegador; se a conta foi alterada em outro acesso (ex.: o admin),
+  // a lista salva manda e o rascunho é refeito a partir dela.
+  useEffect(() => {
+    if (assinaturaLinhas(linhas) === assinaturaSalvos(state.lucrosAtuais)) return;
+    setLinhas(state.lucrosAtuais.length > 0 ? state.lucrosAtuais.map(entradaToLinha) : [emptyLinha()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.lucrosAtuais]);
+
   const addLinha = () =>
     setLinhas(prev => [...prev, emptyLinha()]);
 
@@ -47,6 +71,14 @@ export default function LucroAtual() {
 
   const updateLinha = (id: string, field: keyof LinhaLucro, value: string | number) =>
     setLinhas(prev => prev.map(l => (l.id === id ? { ...l, [field]: value } : l)));
+
+  // Valor a cobrar no iFood para, descontada a taxa, sobrar o valor de venda atual
+  const precoIfood = (l: LinhaLucro): number | null => {
+    const venda = typeof l.vendaAtual === 'number' ? l.vendaAtual : 0;
+    const taxa = (l.ifoodPct || 0) / 100;
+    if (!(venda > 0) || !(taxa > 0) || taxa >= 1) return null;
+    return venda / (1 - taxa);
+  };
 
   const calcLinha = (l: LinhaLucro) => {
     const produto = state.produtos.find(p => p.id === l.produtoId);
@@ -79,13 +111,14 @@ export default function LucroAtual() {
         produtoId: l.produtoId,
         vendaAtual: typeof l.vendaAtual === 'number' ? l.vendaAtual : 0,
         entrega: l.entrega || undefined,
+        ifoodPct: l.ifoodPct || undefined,
       }));
 
     dispatch({ type: 'SET_LUCROS_ATUAIS', payload: entradas });
   }, [linhas, dispatch]);
 
   const getSheets = () => {
-    const rows = linhas
+    const rows = linhasExibidas
       .filter(l => l.produtoId)
       .map((l, idx) => {
         const produto = state.produtos.find(p => p.id === l.produtoId);
@@ -95,6 +128,8 @@ export default function LucroAtual() {
           produto: produto?.nome ?? '',
           vendaAtual: typeof l.vendaAtual === 'number' ? l.vendaAtual : 0,
           dna: dnaTotal / 100,
+          ifood: (l.ifoodPct || 0) / 100,
+          vendaIfood: precoIfood(l),
           entrega: l.entrega,
           cmv: calc.cmv,
           lucro: calc.valid ? calc.lucro : null,
@@ -109,6 +144,8 @@ export default function LucroAtual() {
           { header: 'Produto', key: 'produto', type: 'text' as const },
           { header: 'Valor de Venda Atual', key: 'vendaAtual', type: 'currency' as const },
           { header: 'DNA', key: 'dna', type: 'percent' as const },
+          { header: 'Taxa iFood', key: 'ifood', type: 'percent' as const },
+          { header: 'Valor de Venda iFood', key: 'vendaIfood', type: 'currency' as const },
           { header: 'Entrega', key: 'entrega', type: 'currency' as const },
           { header: 'CMV + Embalagem', key: 'cmv', type: 'currency' as const },
           { header: 'Lucro Atual', key: 'lucro', type: 'currency' as const },
@@ -183,9 +220,13 @@ export default function LucroAtual() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-12">Item</TableHead>
-                  <TableHead>Produto</TableHead>
+                  <TableHead>
+                    <OrdemPorNomeBotao label="Produto" ordem={ordem} onChange={setOrdem} />
+                  </TableHead>
                   <TableHead>Valor de Venda Atual (R$)</TableHead>
                   <TableHead>DNA (%)</TableHead>
+                  <TableHead>Taxa iFood (%)</TableHead>
+                  <TableHead title="Valor de venda com a taxa do iFood repassada: venda ÷ (1 − taxa)">Valor de Venda iFood (R$)</TableHead>
                   <TableHead>Entrega (R$)</TableHead>
                   <TableHead>CMV + Embalagem (R$)</TableHead>
                   <TableHead>Lucro Atual (R$)</TableHead>
@@ -194,8 +235,15 @@ export default function LucroAtual() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {linhas.map((linha, idx) => {
+                {linhasExibidas.map((linha, idx) => {
                   const calc = calcLinha(linha);
+                  // Produtos já usados em OUTRAS linhas não aparecem nesta lista
+                  const outrosProdutoIds = new Set(
+                    linhas.filter(l => l.id !== linha.id && !!l.produtoId).map(l => l.produtoId)
+                  );
+                  const produtosDisponiveis = produtosComFicha.filter(
+                    p => !outrosProdutoIds.has(p.id)
+                  );
                   return (
                     <TableRow key={linha.id} className={idx % 2 === 1 ? 'bg-muted/50' : ''}>
                       <TableCell className="font-medium">{idx + 1}</TableCell>
@@ -208,7 +256,7 @@ export default function LucroAtual() {
                             <SelectValue placeholder="Selecionar produto" />
                           </SelectTrigger>
                           <SelectContent>
-                            {produtosComFicha.map(p => (
+                            {produtosDisponiveis.map(p => (
                               <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>
                             ))}
                           </SelectContent>
@@ -229,6 +277,21 @@ export default function LucroAtual() {
                         />
                       </TableCell>
                       <TableCell className="text-muted-foreground">{formatPercent(dnaTotal)}</TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.01}
+                          className="w-[100px]"
+                          placeholder="0"
+                          value={linha.ifoodPct || ''}
+                          onChange={e => updateLinha(linha.id, 'ifoodPct', Number(e.target.value) || 0)}
+                        />
+                      </TableCell>
+                      <TableCell className="font-semibold">
+                        {precoIfood(linha) != null ? formatBRL(precoIfood(linha)!) : '-'}
+                      </TableCell>
                       <TableCell>
                         <Input
                           type="number"

@@ -1,44 +1,58 @@
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { AppSidebar } from '@/components/AppSidebar';
+import AjudaBotao from '@/components/AjudaBotao';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { LogOut, Eye, ArrowLeft, ShieldCheck } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ArrowLeftRight, Calculator, LogOut, ShieldCheck, Store, Users } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { profile, signOut, isAdmin, viewingAsUserId, setViewingAs } = useAuth();
+  const { profile, signOut, isAdmin, contaId, conta, setViewingAs } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   async function handleSignOut() {
     await signOut();
     navigate('/login');
   }
 
+  const admin = isAdmin && profile?.ativo;
+  const atalho = (rota: string, rotulo: string, Icone: typeof Users) => (
+    <Button
+      variant={pathname === rota ? 'secondary' : 'ghost'}
+      size="sm"
+      className="h-7 text-xs gap-1 px-2 sm:px-3"
+      title={rotulo}
+      onClick={() => navigate(rota)}
+    >
+      <Icone className="h-3.5 w-3.5" />
+      <span className="hidden sm:inline">{rotulo}</span>
+    </Button>
+  );
+
   return (
     <SidebarProvider>
       <div className="min-h-screen flex w-full">
-        <AppSidebar />
+        {contaId && <AppSidebar />}
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="h-12 flex items-center border-b bg-card px-4 shrink-0 gap-2">
-            <SidebarTrigger className="mr-2" />
-            <span className="text-sm font-medium text-muted-foreground flex-1">
+          <header className="h-12 flex items-center border-b bg-card px-4 shrink-0 gap-1 sm:gap-2">
+            {contaId ? <SidebarTrigger className="mr-2" /> : (
+              <span className="h-7 w-7 rounded-md bg-primary flex items-center justify-center mr-1 shrink-0">
+                <Calculator className="h-4 w-4 text-primary-foreground" />
+              </span>
+            )}
+            <span className="text-sm font-medium text-muted-foreground flex-1 truncate">
               {profile?.nome_restaurante || 'Sistema de Precificação'}
             </span>
-            {isAdmin && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs gap-1"
-                onClick={() => navigate('/admin')}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Admin</span>
-              </Button>
-            )}
+            <AjudaBotao admin={isAdmin} />
+            {admin && atalho('/contas', 'Contas', Store)}
+            {admin && profile.dono && atalho('/equipe', 'Equipe', Users)}
+            {admin && atalho('/admin', 'Admin', ShieldCheck)}
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-xs gap-1 text-muted-foreground"
+              className="h-7 text-xs gap-1 px-2 sm:px-3 text-muted-foreground"
+              title="Sair"
               onClick={handleSignOut}
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -46,19 +60,22 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </Button>
           </header>
 
-          {/* Impersonation banner */}
-          {viewingAsUserId && (
-            <div className="flex items-center gap-3 bg-yellow-50 border-b border-yellow-200 px-4 py-1.5 text-xs text-yellow-800">
-              <Eye className="h-3.5 w-3.5 shrink-0" />
-              <span className="flex-1">Você está visualizando os dados de um cliente.</span>
+          {/* Admin dentro da conta de um cliente */}
+          {conta && contaId && isAdmin && (
+            <div data-conta-aberta className="flex items-center gap-3 bg-yellow-50 border-b border-yellow-200 px-4 py-1.5 text-xs text-yellow-800">
+              <Store className="h-3.5 w-3.5 shrink-0" />
+              <span className="flex-1 min-w-0">
+                Conta aberta: <strong>{conta.nome || 'sem nome'}</strong>
+                <span className="hidden sm:inline">. Tudo o que você mudar fica salvo nesta conta.</span>
+              </span>
               <Button
                 size="sm"
                 variant="outline"
-                className="h-6 text-xs py-0"
-                onClick={() => { setViewingAs(null); navigate('/admin'); }}
+                className="h-6 text-xs py-0 shrink-0"
+                onClick={() => { setViewingAs(null); navigate('/contas'); }}
               >
-                <ArrowLeft className="h-3 w-3 mr-1" />
-                Voltar ao Admin
+                <ArrowLeftRight className="h-3 w-3 mr-1" />
+                Trocar de conta
               </Button>
             </div>
           )}

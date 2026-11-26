@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Oferta, QuadrantesOfertas } from '@/types';
+import { pvAtualizado } from '@/lib/precos';
 import ExportExcelButton from '@/components/ExportExcelButton';
 import type { ExportSheet } from '@/lib/exportExcel';
 
@@ -123,8 +124,11 @@ export default function Ofertas() {
     const [from, to] = periodoRange(periodo, customFrom, customTo);
     return state.produtos.map(p => {
       const preco = state.precosProdutos.find(pp => pp.produtoId === p.id);
-      const pv = preco?.precoVenda ?? 0;
       const cmv = p.cmv;
+      // PV da tabela Preço de Venda, recalculado com o CMV e o DNA de agora (mesma fórmula da
+      // tela PV): o precoVenda salvo só é atualizado quando a tela PV é editada.
+      const pv = (preco && preco.lucroEstimado > 0 ? pvAtualizado(cmv, dnaTotal, preco.lucroEstimado) : null)
+        ?? preco?.precoVenda ?? 0;
       const lucroDinheiro = pv - (pv * dnaDecimal) - cmv;
       const lucratividade = pv > 0 ? (lucroDinheiro / pv) * 100 : 0;
       const qtdVendida = state.vendas
@@ -132,7 +136,7 @@ export default function Ofertas() {
         .reduce((s, v) => s + v.quantidade, 0);
       return { id: p.id, nome: p.nome, pv, cmv, lucroDinheiro, lucratividade, qtdVendida };
     });
-  }, [state.produtos, state.precosProdutos, state.vendas, dnaDecimal, periodo, customFrom, customTo]);
+  }, [state.produtos, state.precosProdutos, state.vendas, dnaDecimal, dnaTotal, periodo, customFrom, customTo]);
 
   /* ───── manual quadrant data ───── */
   const getQuadranteData = useCallback((ids: string[]) => {
@@ -364,7 +368,7 @@ export default function Ofertas() {
           </CardTitle>
           <div className="flex items-center gap-2 mt-2">
             <Select value={addValue} onValueChange={setAddValue}>
-              <SelectTrigger className="flex-1 h-8 text-xs">
+              <SelectTrigger className="flex-1 min-h-8 py-1 text-xs">
                 <SelectValue placeholder="Adicionar produto..." />
               </SelectTrigger>
               <SelectContent>
@@ -389,7 +393,7 @@ export default function Ofertas() {
               <TableRow>
                 <TableHead className="text-xs">Produto</TableHead>
                 <TableHead className="text-xs text-right">Qtd</TableHead>
-                <TableHead className="text-xs text-right">PV</TableHead>
+                <TableHead className="text-xs text-right" title="Preço de Venda (PV) da tabela Preço de Venda">PV</TableHead>
                 <TableHead className="text-xs text-right">CMV</TableHead>
                 <TableHead className="text-xs text-right">Lucro R$</TableHead>
                 <TableHead className="text-xs text-right">Lucro %</TableHead>
