@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import {
-  BASES, MODALIDADES, PLATAFORMAS, TAXAS, atualizarConfig, calcularPreco, configPendente, freteLiquido,
-  lerConfig, lerNumero, pesoDoProduto, precoComercial, simularBeneficio,
+  BASES, MODALIDADES, PLATAFORMAS, REFERENCIA_DATA, SEM_REFERENCIA, TAXAS, TAXAS_REFERENCIA, atualizarConfig, chaveConfig, usandoReferencia, calcularPreco, configPendente, freteLiquido,
+  configVazia, lerConfig, lerNumero, pesoDoProduto, precoComercial, simularBeneficio,
   type Arredondamento, type BaseTaxa, type CalcMarketplaceState, type ConfigPlataforma, type Financiamento,
   type Modalidade, type PlataformaId, type ProdutoCalc, type ResultadoPreco,
 } from '@/lib/marketplace';
@@ -113,6 +113,8 @@ export default function CalculadoraMarketplace() {
 
   const r = calcularPreco(calc.produto, cfg);
   const pendente = configPendente(calc, plataforma, modalidade);
+  const referencia = usandoReferencia(calc, plataforma, modalidade);
+  const refDisponivel = TAXAS_REFERENCIA[chaveConfig(plataforma, modalidade)];
 
   function trocarAba(v: string) {
     setAba(v as PlataformaId | 'comparar');
@@ -164,8 +166,20 @@ export default function CalculadoraMarketplace() {
                   {pendente && (
                     <p className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
                       <AlertTriangle className="h-4 w-4 shrink-0" />
-                      Configuração pendente: preencha as taxas do seu contrato com o {nomePlataforma} nesta modalidade. O sistema não traz taxas prontas.
+                      Configuração pendente: {SEM_REFERENCIA[plataforma] ?? `preencha as taxas do seu contrato com o ${nomePlataforma} nesta modalidade.`}
                     </p>
+                  )}
+                  {referencia && (
+                    <p className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
+                      <Info className="h-4 w-4 shrink-0" />
+                      <span>Taxas de referência (pesquisa de {REFERENCIA_DATA}): {referencia.nota} Confira no seu contrato e ajuste se for diferente.</span>
+                    </p>
+                  )}
+                  {!referencia && refDisponivel && !pendente && (
+                    <button type="button" className="text-xs text-primary hover:underline"
+                      onClick={() => set('taxas', { ...configVazia().taxas, ...refDisponivel.taxas })}>
+                      Voltar para as taxas de referência ({TAXAS.filter(t => refDisponivel.taxas[t.id]).map(t => `${t.nome.toLowerCase()} ${pct(refDisponivel.taxas[t.id]!)}`).join(', ')})
+                    </button>
                   )}
                   <div className="grid gap-3 sm:grid-cols-2">
                     {TAXAS.map(t => (

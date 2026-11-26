@@ -94,6 +94,22 @@ export interface CalcMarketplaceState {
   configs: Partial<Record<string, ConfigPlataforma>>;
 }
 
+/**
+ * Taxas públicas de referência (pesquisa de 26/11/2026). Não são o contrato de cada loja:
+ * a tela mostra a fonte e pede para conferir. A Keeta não publica taxas (proposta caso a caso).
+ */
+export interface Referencia { taxas: Partial<Record<ChaveTaxa, number>>; nota: string }
+export const REFERENCIA_DATA = '26/11/2026';
+export const TAXAS_REFERENCIA: Partial<Record<string, Referencia>> = {
+  'ifood:propria': { taxas: { comissao: 12, pagamento: 3.2 }, nota: 'Plano Básico do iFood: comissão de 12% e 3,2% de pagamento online. Há também mensalidade (não entra no preço do item).' },
+  'ifood:parceira': { taxas: { comissao: 23, pagamento: 3.2 }, nota: 'Plano Entrega do iFood: comissão de 23% e 3,2% de pagamento online. Há também mensalidade (não entra no preço do item).' },
+  '99food:propria': { taxas: { comissao: 10.9, pagamento: 3.2 }, nota: '99Food com entrega própria: comissão de 10,9% e 3,2% de pagamento online (guias de mercado; a 99 não publica a taxa de pagamento).' },
+  '99food:parceira': { taxas: { comissao: 8.9, pagamento: 3.2 }, nota: '99Food com entrega da 99: comissão de 8,9% e 3,2% de pagamento online. A taxa de entrega por quilômetro não é percentual: informe-a em Entrega grátis.' },
+};
+export const SEM_REFERENCIA: Partial<Record<PlataformaId, string>> = {
+  keeta: 'A Keeta não publica comissão nem taxas: as condições vêm na proposta para cada loja. Preencha com os valores do seu contrato.',
+};
+
 export const chaveConfig = (p: PlataformaId, m: Modalidade) => `${p}:${m}`;
 
 export const configVazia = (): ConfigPlataforma => ({
@@ -117,10 +133,14 @@ export const estadoInicial = (): CalcMarketplaceState => ({
 /** Config salva, completada com os campos que faltarem (configs gravadas por versões antigas). */
 export function lerConfig(s: CalcMarketplaceState, p: PlataformaId, m: Modalidade): ConfigPlataforma {
   const v = configVazia(), c = s.configs[chaveConfig(p, m)];
+  // Sem nenhuma taxa preenchida, começa pelas taxas de referência da plataforma
+  const ref = TAXAS_REFERENCIA[chaveConfig(p, m)];
+  const semTaxas = !c?.taxas || Object.values(c.taxas).every(t => !(t > 0));
+  if (ref && semTaxas) v.taxas = { ...v.taxas, ...ref.taxas };
   if (!c) return v;
   return {
     ...v, ...c,
-    taxas: { ...v.taxas, ...c.taxas }, bases: { ...v.bases, ...c.bases },
+    taxas: semTaxas ? v.taxas : { ...v.taxas, ...c.taxas }, bases: { ...v.bases, ...c.bases },
     descontoAvancado: { ...v.descontoAvancado, ...c.descontoAvancado },
     entrega: { ...v.entrega, ...c.entrega }, simulador: { ...v.simulador, ...c.simulador },
   };
@@ -132,10 +152,16 @@ export function atualizarConfig(s: CalcMarketplaceState, p: PlataformaId, m: Mod
 }
 
 /** Sem nenhuma taxa preenchida: a configuração ainda não foi feita. */
-export const configPendente = (s: CalcMarketplaceState, p: PlataformaId, m: Modalidade) => {
-  const c = s.configs[chaveConfig(p, m)];
-  return !c || Object.values(lerConfig(s, p, m).taxas).every(t => !(t > 0));
-};
+export const configPendente = (s: CalcMarketplaceState, p: PlataformaId, m: Modalidade) =>
+  Object.values(lerConfig(s, p, m).taxas).every(t => !(t > 0));
+
+/** As taxas em uso são exatamente as de referência (ninguém ajustou ainda). */
+export function usandoReferencia(s: CalcMarketplaceState, p: PlataformaId, m: Modalidade): Referencia | null {
+  const ref = TAXAS_REFERENCIA[chaveConfig(p, m)];
+  if (!ref) return null;
+  const t = lerConfig(s, p, m).taxas;
+  return TAXAS.every(x => (t[x.id] || 0) === (ref.taxas[x.id] || 0)) ? ref : null;
+}
 
 // ---------- dinheiro ----------
 

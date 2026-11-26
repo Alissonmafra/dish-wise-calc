@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  atualizarConfig, calcularPreco, configVazia, estadoInicial, freteLiquido, lerConfig, lerNumero,
+  atualizarConfig, calcularPreco, configPendente, configVazia, usandoReferencia, estadoInicial, freteLiquido, lerConfig, lerNumero,
   pesoDoProduto, precoComercial, simularBeneficio, type ConfigPlataforma, type ProdutoCalc,
 } from './marketplace';
 
@@ -219,6 +219,22 @@ describe('configurações', () => {
     expect(lerConfig(s, 'keeta', 'propria').taxas.comissao).toBe(0);
     expect(lerConfig(s, 'keeta', 'propria').campanhaLoja).toBe(4);
     expect(lerConfig(s, 'ifood', 'propria').campanhaLoja).toBe(0);
-    expect(lerConfig(s, '99food', 'parceira')).toEqual(configVazia());
+    expect(lerConfig(s, '99food', 'parceira').campanhaLoja).toBe(0);
+  });
+
+  it('sem taxas preenchidas, usa as de referência; a Keeta fica pendente', () => {
+    let s = estadoInicial();
+    expect(lerConfig(s, 'ifood', 'propria').taxas).toMatchObject({ comissao: 12, pagamento: 3.2 });
+    expect(lerConfig(s, 'ifood', 'parceira').taxas).toMatchObject({ comissao: 23, pagamento: 3.2 });
+    expect(lerConfig(s, '99food', 'parceira').taxas.comissao).toBe(8.9);
+    expect(configPendente(s, 'keeta', 'propria')).toBe(true);
+    expect(usandoReferencia(s, 'ifood', 'propria')).not.toBeNull();
+    // ajuste do usuário prevalece e não volta para a referência
+    s = atualizarConfig(s, 'ifood', 'propria', c => ({ ...c, taxas: { ...c.taxas, comissao: 14 } }));
+    expect(lerConfig(s, 'ifood', 'propria').taxas).toMatchObject({ comissao: 14, pagamento: 3.2 });
+    expect(usandoReferencia(s, 'ifood', 'propria')).toBeNull();
+    // mudar outra coisa não apaga a referência
+    s = atualizarConfig(s, 'ifood', 'parceira', c => ({ ...c, campanhaLoja: 3 }));
+    expect(lerConfig(s, 'ifood', 'parceira').taxas.comissao).toBe(23);
   });
 });
