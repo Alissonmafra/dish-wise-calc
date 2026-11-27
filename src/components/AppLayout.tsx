@@ -3,7 +3,7 @@ import { AppSidebar } from '@/components/AppSidebar';
 import AjudaBotao from '@/components/AjudaBotao';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { ArrowLeftRight, Calculator, LogOut, ShieldCheck, Store, Users } from 'lucide-react';
+import { ArrowLeftRight, Bike, Calculator, LogOut, ShieldCheck, Store, Users } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
@@ -45,6 +45,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               {profile?.nome_restaurante || 'Sistema de Precificação'}
             </span>
             <AjudaBotao admin={isAdmin} />
+            {admin && !contaId && pathname === '/calculadora-marketplace' && atalho('/calculadora-marketplace', 'Calculadora', Bike)}
             {admin && atalho('/contas', 'Contas', Store)}
             {admin && profile.dono && atalho('/equipe', 'Equipe', Users)}
             {admin && atalho('/admin', 'Admin', ShieldCheck)}

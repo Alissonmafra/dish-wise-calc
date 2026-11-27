@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { ArrowRight, KeyRound, RefreshCw, Search, Store } from 'lucide-react';
+import { ArrowRight, Bike, KeyRound, RefreshCw, Search, Store } from 'lucide-react';
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const situacao = (c: Profile) => (c.ativo ? 'Ativa' : c.ultimo_acesso ? 'Inativa' : 'Pendente');
@@ -105,6 +105,18 @@ export default function Contas() {
           ))}
         </div>
       )}
+
+      {/* Sem entrar em conta nenhuma: para simular com um cliente novo, numa reunião */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border border-orange-300 bg-orange-50/60 p-4 dark:bg-orange-950/30">
+        <span className="h-10 w-10 shrink-0 rounded-md bg-orange-100 flex items-center justify-center dark:bg-orange-900/40">
+          <Bike className="h-5 w-5 text-orange-600" />
+        </span>
+        <div className="flex-1">
+          <p className="text-sm font-medium">Calculadora Delivery</p>
+          <p className="text-xs text-muted-foreground">Simule o preço no iFood e no cardápio digital sem abrir a conta de um cliente. Bom para reuniões com clientes novos.</p>
+        </div>
+        <Button size="sm" className="bg-orange-600 hover:bg-orange-700 text-white" onClick={() => navigate('/calculadora-marketplace')}>Abrir calculadora</Button>
+      </div>
 
       {profile?.dono && user && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border border-dashed p-4">

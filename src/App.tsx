@@ -115,7 +115,7 @@ function AppRoutes() {
           <Route path="/fichas-tecnicas" element={<ProtectedRoute><FichasTecnicas /></ProtectedRoute>} />
           <Route path="/precificacao" element={<ProtectedRoute><Precificacao /></ProtectedRoute>} />
           <Route path="/comparativo-precos" element={<ProtectedRoute><ComparativoPrecos /></ProtectedRoute>} />
-          <Route path="/calculadora-marketplace" element={<ProtectedRoute><CalculadoraMarketplace /></ProtectedRoute>} />
+          <Route path="/calculadora-marketplace" element={<ProtectedRoute semConta><CalculadoraMarketplace /></ProtectedRoute>} />
           <Route path="/combos" element={<ProtectedRoute><Combos /></ProtectedRoute>} />
           <Route path="/vendas" element={<ProtectedRoute><VendasDoDia /></ProtectedRoute>} />
           <Route path="/ofertas" element={<ProtectedRoute><Ofertas /></ProtectedRoute>} />
