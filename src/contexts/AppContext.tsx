@@ -5,7 +5,6 @@ import { calcularImpostoSimples } from '@/lib/simplesNacionalCalc';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { mergeState } from '@/lib/mergeState';
-import { estadoInicial as calcMarketplaceInicial, type CalcMarketplaceState } from '@/lib/marketplace';
 import { toast } from 'sonner';
 
 const sameState = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -238,7 +237,6 @@ const initialState: AppState = recompute({
   vendas: [],
   ofertas: [],
   quadrantesOfertas: { maisVendidos: [], menosVendidos: [], maisLucrativos: [], menosLucrativos: [] },
-  calculadoraMarketplace: calcMarketplaceInicial(),
 });
 
 type Action =
@@ -266,7 +264,6 @@ type Action =
   | { type: 'UPDATE_OFERTA'; payload: Oferta }
   | { type: 'REMOVE_OFERTA'; payload: string }
   | { type: 'SET_QUADRANTES_OFERTAS'; payload: QuadrantesOfertas }
-  | { type: 'SET_CALC_MARKETPLACE'; payload: CalcMarketplaceState }
   | { type: 'LOAD_STATE'; payload: AppState };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -295,7 +292,6 @@ function reducer(state: AppState, action: Action): AppState {
     case 'UPDATE_OFERTA': return { ...state, ofertas: state.ofertas.map(o => o.id === action.payload.id ? action.payload : o) };
     case 'REMOVE_OFERTA': return { ...state, ofertas: state.ofertas.filter(o => o.id !== action.payload) };
     case 'SET_QUADRANTES_OFERTAS': return { ...state, quadrantesOfertas: action.payload };
-    case 'SET_CALC_MARKETPLACE': return { ...state, calculadoraMarketplace: action.payload };
     case 'LOAD_STATE': return recompute(action.payload);
     default: return state;
   }
@@ -335,11 +331,6 @@ function mergeLoaded(raw: any): AppState {
     quadrantesOfertas: raw.quadrantesOfertas
       ? { ...initialState.quadrantesOfertas, ...raw.quadrantesOfertas }
       : initialState.quadrantesOfertas,
-    calculadoraMarketplace: raw.calculadoraMarketplace && typeof raw.calculadoraMarketplace === 'object'
-      ? { ...calcMarketplaceInicial(), ...raw.calculadoraMarketplace,
-          produto: { ...calcMarketplaceInicial().produto, ...(raw.calculadoraMarketplace.produto || {}) },
-          modalidade: { ...calcMarketplaceInicial().modalidade, ...(raw.calculadoraMarketplace.modalidade || {}) } }
-      : calcMarketplaceInicial(),
   });
 }
 

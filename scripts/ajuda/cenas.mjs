@@ -38,7 +38,7 @@ export const CENAS = {
   comp: abrir('/comparativo-precos', p => p.waitForTimeout(900)),
   combos: abrir('/combos'),
   marketplace: abrir('/calculadora-marketplace'),
-  'marketplace-comparar': abrir('/calculadora-marketplace', aba('Comparar')),
+  'marketplace-cardapio': abrir('/calculadora-marketplace', p => p.getByRole('tab', { name: 'Cardápio Digital' }).click()),
   vendas: abrir('/vendas', passos(selecionar('Produto', 'Batata frita'), p => p.locator('main input[type=number]').first().fill('3'))),
   'vendas-dia': abrir('/vendas', aba('Resumo Diário')),
   'vendas-mes': abrir('/vendas', aba('Resumo Mensal')),

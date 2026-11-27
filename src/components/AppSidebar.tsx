@@ -19,7 +19,7 @@ const items = [
   { title: 'Lucro Atual', url: '/lucro-atual', icon: TrendingUp },
   { title: 'Preço de Venda (PV)', url: '/precificacao', icon: Calculator },
   { title: 'PV × Preço Atual', url: '/comparativo-precos', icon: GitCompareArrows },
-  { title: 'Calculadora Marketplaces', url: '/calculadora-marketplace', icon: Bike },
+  { title: 'Calculadora Delivery', url: '/calculadora-marketplace', icon: Bike },
   { title: 'Combos', url: '/combos', icon: Layers },
   { title: 'Vendas do Dia', url: '/vendas', icon: ShoppingCart },
   { title: 'Página de Ofertas', url: '/ofertas', icon: Gift },

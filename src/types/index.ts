@@ -1,4 +1,3 @@
-import type { CalcMarketplaceState } from '@/lib/marketplace';
 export type UnidadeMedida = 'g' | 'kg' | 'L' | 'ml' | 'un';
 
 export interface DespesaFixa {
@@ -277,5 +276,4 @@ export interface AppState {
   diagnosticoRespostas: DiagnosticoResposta[];
   ofertas: Oferta[];
   quadrantesOfertas: QuadrantesOfertas;
-  calculadoraMarketplace: CalcMarketplaceState;
 }
